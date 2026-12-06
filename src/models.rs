@@ -156,9 +156,7 @@ impl LogEntry {
 
     /// Regex for time format: MM-dd HH:mm:ss.SSS tag PID message
     fn time_regex() -> regex::Regex {
-        regex::Regex::new(
-            r#"^(\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\.\d{3})\s+([^/]+?)\s+(\d+)\s+(.+)$"#,
-        )
-        .expect("Valid regex")
+        regex::Regex::new(r#"^(\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\.\d{3})\s+([^/]+?)\s+(\d+)\s+(.+)$"#)
+            .expect("Valid regex")
     }
 }
