@@ -1,9 +1,9 @@
+use crate::analyzer::{generate_diagnostic_summary, group_stack_traces};
 use crate::models::LogEntry;
-use crate::analyzer::{group_stack_traces, generate_diagnostic_summary};
 use anyhow::Result;
 
 /// Detect and group potential exceptions from log entries.
-/// 
+///
 /// Returns grouped stack traces and diagnostic summaries based on observed data.
 /// Distinguishes observed events from inferred suggestions.
 pub fn detect_exceptions(entries: &[LogEntry]) -> Result<(Vec<Vec<LogEntry>>, Option<String>)> {

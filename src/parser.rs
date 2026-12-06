@@ -1,5 +1,5 @@
 use crate::models::LogEntry;
-use anyhow::{Result, Context};
+use anyhow::{Context, Result};
 use std::fs;
 use std::path::Path;
 

@@ -1,10 +1,10 @@
-use clap::{Parser, Subcommand};
-use crate::parser::{parse_file, parse_str};
 use crate::models::LogEntry;
+use crate::parser::{parse_file, parse_str};
 use anyhow::{Context, Result};
-use std::path::Path;
-use std::io::Read;
+use clap::{Parser, Subcommand};
 use std::fs;
+use std::io::Read;
+use std::path::Path;
 
 /// LOSCOPE - Android Log Intelligence
 ///
@@ -97,11 +97,7 @@ impl Cli {
         let Some(pid) = self.pid else {
             return entries.to_vec();
         };
-        entries
-            .iter()
-            .filter(|e| e.pid == pid)
-            .cloned()
-            .collect()
+        entries.iter().filter(|e| e.pid == pid).cloned().collect()
     }
 
     /// Filter entries by tag.

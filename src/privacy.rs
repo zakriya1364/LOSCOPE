@@ -46,19 +46,34 @@ impl RedactionRules {
         let mut result = message.to_string();
 
         // Redact credit card numbers
-        result = self.cc_pattern.replace_all(&result, "[REDACTED]").to_string();
+        result = self
+            .cc_pattern
+            .replace_all(&result, "[REDACTED]")
+            .to_string();
 
         // Redact API keys
-        result = self.api_key_pattern.replace_all(&result, "$1=[REDACTED]").to_string();
+        result = self
+            .api_key_pattern
+            .replace_all(&result, "$1=[REDACTED]")
+            .to_string();
 
         // Redact passwords
-        result = self.password_pattern.replace_all(&result, "$1=[REDACTED]").to_string();
+        result = self
+            .password_pattern
+            .replace_all(&result, "$1=[REDACTED]")
+            .to_string();
 
         // Redact UUIDs
-        result = self.uuid_pattern.replace_all(&result, "[REDACTED]").to_string();
+        result = self
+            .uuid_pattern
+            .replace_all(&result, "[REDACTED]")
+            .to_string();
 
         // Redact email addresses (last, for privacy)
-        result = self.email_pattern.replace_all(&result, "[email protected]").to_string();
+        result = self
+            .email_pattern
+            .replace_all(&result, "[email protected]")
+            .to_string();
 
         result
     }
@@ -81,19 +96,34 @@ pub fn redact_message(message: &str, rules: &RedactionRules) -> String {
     let mut result = message.to_string();
 
     // Redact credit card numbers
-    result = rules.cc_pattern.replace_all(&result, "[REDACTED]").to_string();
+    result = rules
+        .cc_pattern
+        .replace_all(&result, "[REDACTED]")
+        .to_string();
 
     // Redact API keys
-    result = rules.api_key_pattern.replace_all(&result, "$1=[REDACTED]").to_string();
+    result = rules
+        .api_key_pattern
+        .replace_all(&result, "$1=[REDACTED]")
+        .to_string();
 
     // Redact passwords
-    result = rules.password_pattern.replace_all(&result, "$1=[REDACTED]").to_string();
+    result = rules
+        .password_pattern
+        .replace_all(&result, "$1=[REDACTED]")
+        .to_string();
 
     // Redact UUIDs
-    result = rules.uuid_pattern.replace_all(&result, "[REDACTED]").to_string();
+    result = rules
+        .uuid_pattern
+        .replace_all(&result, "[REDACTED]")
+        .to_string();
 
     // Redact email addresses (last, for privacy)
-    result = rules.email_pattern.replace_all(&result, "[email protected]").to_string();
+    result = rules
+        .email_pattern
+        .replace_all(&result, "[email protected]")
+        .to_string();
 
     result
 }

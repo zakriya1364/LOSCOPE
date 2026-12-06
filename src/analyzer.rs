@@ -25,7 +25,9 @@ pub fn compute_statistics(entries: &[LogEntry]) -> Statistics {
     let mut entries_by_tag: HashMap<String, u64> = HashMap::new();
 
     for entry in entries {
-        *entries_by_priority.entry(classify_priority(&entry.priority).to_string()).or_insert(0) += 1;
+        *entries_by_priority
+            .entry(classify_priority(&entry.priority).to_string())
+            .or_insert(0) += 1;
         *entries_by_tag.entry(entry.tag.clone()).or_insert(0) += 1;
 
         match entry.priority {
@@ -47,7 +49,12 @@ pub fn compute_statistics(entries: &[LogEntry]) -> Statistics {
 }
 
 /// Filter entries by priority, PID, and tag as specified in CLI args.
-pub fn filter_entries(entries: &[LogEntry], level: Option<&str>, pid: Option<u32>, tag: Option<&str>) -> Vec<LogEntry> {
+pub fn filter_entries(
+    entries: &[LogEntry],
+    level: Option<&str>,
+    pid: Option<u32>,
+    tag: Option<&str>,
+) -> Vec<LogEntry> {
     let mut filtered = entries.to_vec();
 
     if let Some(level) = level {
@@ -66,7 +73,7 @@ pub fn filter_entries(entries: &[LogEntry], level: Option<&str>, pid: Option<u32
 }
 
 /// Group stack trace entries related to the same exception.
-/// 
+///
 /// Important: We group only entries that share the same tag and have
 /// matching PID/TID patterns. We never incorrectly combine unrelated exceptions.
 pub fn group_stack_traces(entries: &[LogEntry]) -> Vec<Vec<LogEntry>> {
@@ -128,8 +135,7 @@ pub fn generate_diagnostic_summary(entries: &[LogEntry]) -> Option<String> {
     // Evidence-based description — never invent root cause
     Some(format!(
         "{} error(s) observed from tag '{}'.",
-        count,
-        most_common_tag
+        count, most_common_tag
     ))
 }
 

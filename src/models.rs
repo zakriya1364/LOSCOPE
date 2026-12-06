@@ -85,7 +85,8 @@ impl LogEntry {
             let tag = cap.get(2)?.as_str().to_string();
             let message = cap.get(3)?.as_str().trim().to_string();
             let priority_char = cap.get(4)?.as_str();
-            let priority = Self::parse_priority_from_char(priority_char.chars().next().unwrap_or('V'));
+            let priority =
+                Self::parse_priority_from_char(priority_char.chars().next().unwrap_or('V'));
             Some(LogEntry {
                 timestamp: String::new(),
                 pid,
@@ -142,7 +143,10 @@ impl LogEntry {
 
     /// Regex for threadtime format: MM-dd HH:mm:ss.SSS PID TID Tag: message
     fn threadtime_regex() -> regex::Regex {
-        regex::Regex::new(r#"^(\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\.\d{3})\s+(\d+)\s+(\S*)\s+([^/]+?):(.+)$"#).expect("Valid regex")
+        regex::Regex::new(
+            r#"^(\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\.\d{3})\s+(\d+)\s+(\S*)\s+([^/]+?):(.+)$"#,
+        )
+        .expect("Valid regex")
     }
 
     /// Regex for brief format: PID/TID priority/tag: message
@@ -152,6 +156,9 @@ impl LogEntry {
 
     /// Regex for time format: MM-dd HH:mm:ss.SSS tag PID message
     fn time_regex() -> regex::Regex {
-        regex::Regex::new(r#"^(\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\.\d{3})\s+([^/]+?)\s+(\d+)\s+(.+)$"#).expect("Valid regex")
+        regex::Regex::new(
+            r#"^(\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\.\d{3})\s+([^/]+?)\s+(\d+)\s+(.+)$"#,
+        )
+        .expect("Valid regex")
     }
 }
