@@ -4,6 +4,7 @@ use crate::models::LogEntry;
 use anyhow::{Context, Result};
 use std::path::Path;
 use std::io::Read;
+use std::fs;
 
 /// LOSCOPE - Android Log Intelligence
 ///

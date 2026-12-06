@@ -3,7 +3,7 @@ use crate::analyzer::{
 };
 use crate::cli::Cli;
 use crate::models::LogEntry;
-use crate::parser::parse_file;
+use crate::parser::{parse_file, parse_str};
 use crate::privacy::{redact, DEFAULT_REDACTION};
 use crate::report::{export_json, print_json_report, print_terminal_report};
 use anyhow::Context;
