@@ -1,12 +1,14 @@
+use crate::analyzer::{
+    compute_statistics, filter_entries, generate_diagnostic_summary, group_stack_traces,
+};
+use crate::cli::Cli;
+use crate::models::LogEntry;
+use crate::parser::parse_file;
+use crate::privacy::{redact, DEFAULT_REDACTION};
+use crate::report::{export_json, print_json_report, print_terminal_report};
+use anyhow::Context;
 use clap::Parser;
 use std::path::Path;
-use anyhow::Context;
-use crate::cli::Cli;
-use crate::parser::parse_file;
-use crate::analyzer::{compute_statistics, filter_entries, group_stack_traces, generate_diagnostic_summary};
-use crate::report::{print_terminal_report, print_json_report, export_json};
-use crate::privacy::{redact, DEFAULT_REDACTION};
-use crate::models::LogEntry;
 
 fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
@@ -38,7 +40,10 @@ fn main() -> anyhow::Result<()> {
     print_terminal_report(&filtered);
 
     // Handle JSON export
-    if cli.command.some(|c| matches!(c, crate::cli::Commands::Analyze)) {
+    if cli
+        .command
+        .some(|c| matches!(c, crate::cli::Commands::Analyze))
+    {
         // JSON report is included in terminal output via the report module
     }
 
