@@ -1,3 +1,5 @@
+use std::sync::OnceLock;
+
 /// Represents the priority/level of a log entry.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum LogPriority {
@@ -46,31 +48,32 @@ pub struct LogEntry {
 }
 
 impl LogEntry {
-    /// Try to parse a log line in threadtime format: `01-06 10:15:23.123 1234  5678 D/Tag: message`
-    /// Also supports: brief, time, and tag-based formats.
+    /// Try to parse a log line in one of the supported Android logcat formats.
+    ///
+    /// Supported formats (tried in order, first match wins):
+    /// 1. Threadtime: `MM-DD HH:MM:SS.mmm PID TID PRIORITY TAG: message`
+    ///    Example: `12-06 13:20:15.123 1234 5678 E AndroidRuntime: FATAL EXCEPTION: main`
+    /// 2. Time: `MM-DD HH:MM:SS.mmm PRIORITY/TAG(PID): message`
+    ///    Example: `12-06 13:20:15.123 E/AndroidRuntime(1234): FATAL EXCEPTION: main`
+    /// 3. Brief: `PRIORITY/TAG(PID): message`
+    ///    Example: `E/ActivityManager(1234): Starting activity`
+    ///
+    /// Returns `None` for empty or unparseable lines.
     pub fn parse(line: &str) -> Option<Self> {
         let line = line.trim();
         if line.is_empty() {
             return None;
         }
 
-        // Try threadtime format: MM-dd HH:mm:ss.SSS PID TID Tag: message
-        // Example: 01-06 10:15:23.123 1234  5678 D/ActivityManager: Starting activity
+        // Try threadtime format first: MM-DD HH:MM:SS.mmm PID TID PRIORITY TAG: message
         if let Some(cap) = Self::threadtime_regex().captures(line) {
             let timestamp = cap.get(1)?.as_str().to_string();
             let pid: u32 = cap.get(2)?.as_str().parse().ok()?;
-            let tid_str = cap.get(3)?.as_str().trim();
-            let tid: Option<u32> = if tid_str.is_empty() || tid_str == "-" {
-                None
-            } else {
-                tid_str.parse().ok()
-            };
-            let priority_char = cap.get(4)?.as_str().trim();
-            let priority =
-                Self::parse_priority_from_char(priority_char.chars().next().unwrap_or('V'));
+            let tid: Option<u32> = cap.get(3).and_then(|m| m.as_str().parse().ok());
+            let priority_char = cap.get(4)?.as_str();
+            let priority = Self::parse_priority_char(priority_char.chars().next().unwrap_or('V'));
             let tag = cap.get(5)?.as_str().trim().to_string();
             let message = cap.get(6)?.as_str().trim().to_string();
-            // Reconstruct full message in case it contains structured content
             Some(LogEntry {
                 timestamp,
                 pid,
@@ -79,46 +82,53 @@ impl LogEntry {
                 tag,
                 message,
             })
-        } else if let Some(cap) = Self::brief_regex().captures(line) {
-            // Brief format: PID/TID/ priority/ tag: message
-            let pid_str = cap.get(1)?.as_str();
-            let pid: u32 = pid_str.parse().ok()?;
-            let tid_str = cap.get(2)?.as_str().trim();
-            let tid: Option<u32> = if tid_str.is_empty() || tid_str == "-" {
-                None
-            } else {
-                tid_str.parse().ok()
-            };
+        } else if let Some(cap) = Self::threadtime_no_tid_regex().captures(line) {
+            let timestamp = cap.get(1)?.as_str().to_string();
+            let pid: u32 = cap.get(2)?.as_str().parse().ok()?;
             let priority_char = cap.get(3)?.as_str();
-            let priority =
-                Self::parse_priority_from_char(priority_char.chars().next().unwrap_or('V'));
+            let priority = Self::parse_priority_char(priority_char.chars().next().unwrap_or('V'));
             let tag = cap.get(4)?.as_str().trim().to_string();
             let message = cap.get(5)?.as_str().trim().to_string();
             Some(LogEntry {
-                timestamp: String::new(),
+                timestamp,
                 pid,
-                tid,
+                tid: None,
                 priority,
                 tag,
                 message,
             })
         } else if let Some(cap) = Self::time_regex().captures(line) {
-            // Time format: MM-dd HH:mm:ss.SSS tag PID message
+            // Time format: MM-DD HH:MM:SS.mmm PRIORITY/TAG(PID): message
             let timestamp = cap.get(1)?.as_str().to_string();
-            let tag = cap.get(2)?.as_str().to_string();
-            let pid_str = cap.get(3)?.as_str();
-            let pid: u32 = pid_str.parse().ok()?;
-            let message = cap.get(4)?.as_str().trim().to_string();
+            let priority_char = cap.get(2)?.as_str();
+            let priority = Self::parse_priority_char(priority_char.chars().next().unwrap_or('V'));
+            let tag = cap.get(3)?.as_str().trim().to_string();
+            let pid: u32 = cap.get(4)?.as_str().trim().parse().unwrap_or(0);
+            let message = cap.get(5)?.as_str().trim().to_string();
             Some(LogEntry {
                 timestamp,
                 pid,
                 tid: None,
-                priority: Self::parse_priority_from_char(tag.chars().next().unwrap_or('V')),
+                priority,
+                tag,
+                message,
+            })
+        } else if let Some(cap) = Self::brief_regex().captures(line) {
+            // Brief format: PRIORITY/TAG(PID): message
+            let priority_char = cap.get(1)?.as_str();
+            let priority = Self::parse_priority_char(priority_char.chars().next().unwrap_or('V'));
+            let tag = cap.get(2)?.as_str().trim().to_string();
+            let pid: u32 = cap.get(3)?.as_str().trim().parse().unwrap_or(0);
+            let message = cap.get(4)?.as_str().trim().to_string();
+            Some(LogEntry {
+                timestamp: String::new(),
+                pid,
+                tid: None,
+                priority,
                 tag,
                 message,
             })
         } else {
-            // Unknown format; skip unparsable lines
             None
         }
     }
@@ -136,29 +146,45 @@ impl LogEntry {
         }
     }
 
-    /// Parse a tag character prefix to priority.
-    fn parse_priority_from_char(c: char) -> LogPriority {
-        Self::parse_priority_char(c)
+    /// Regex for threadtime format: MM-DD HH:MM:SS.mmm PID TID PRIORITY TAG: message
+    fn threadtime_regex() -> &'static regex::Regex {
+        static CACHE: OnceLock<regex::Regex> = OnceLock::new();
+        CACHE.get_or_init(|| {
+            regex::Regex::new(
+                r#"^(\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\.\d{3})\s+(\d+)\s+(\d+)\s+([VDIWEF])\s+([^:]+?):\s*(.+)$"#,
+            )
+            .expect("Valid regex")
+        })
     }
 
-    /// Regex for threadtime format: MM-dd HH:mm:ss.SSS PID TID Tag: message
-    fn threadtime_regex() -> regex::Regex {
-        regex::Regex::new(
-            r#"^(\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\.\d{3})\s+(\d+)\s+?(\d*)\s*([VDIWEF])/([^:]+):(.+)$"#,
-        )
-        .expect("Valid regex")
+    /// Regex for threadtime without TID: MM-DD HH:MM:SS.mmm PID PRIORITY TAG: message
+    fn threadtime_no_tid_regex() -> &'static regex::Regex {
+        static CACHE: OnceLock<regex::Regex> = OnceLock::new();
+        CACHE.get_or_init(|| {
+            regex::Regex::new(
+                r#"^(\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\.\d{3})\s+(\d+)\s+([VDIWEF])\s+([^:]+?):\s*(.+)$"#,
+            )
+            .expect("Valid regex")
+        })
     }
 
-    /// Regex for brief format: PID/TID priority/tag: message
-    fn brief_regex() -> regex::Regex {
-        regex::Regex::new(r#"^(\d+)/(\S*)\s+([IDWEF])/([^:]+):(.+)$"#).expect("Valid regex")
+    /// Regex for time format: MM-DD HH:MM:SS.mmm PRIORITY/TAG(PID): message
+    fn time_regex() -> &'static regex::Regex {
+        static CACHE: OnceLock<regex::Regex> = OnceLock::new();
+        CACHE.get_or_init(|| {
+            regex::Regex::new(
+                r#"^(\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\.\d{3})\s+([VDIWEF])/([^ (]+)\(\s*(\d+)\s*\):\s*(.+)$"#,
+            )
+            .expect("Valid regex")
+        })
     }
 
-    /// Regex for time format: MM-dd HH:mm:ss.SSS tag PID message
-    fn time_regex() -> regex::Regex {
-        regex::Regex::new(
-            r#"^(\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\.\d{3})\s+([^/\s]+)\s+(\d+):\s+(.+)$"#,
-        )
-        .expect("Valid regex")
+    /// Regex for brief format: PRIORITY/TAG(PID): message
+    fn brief_regex() -> &'static regex::Regex {
+        static CACHE: OnceLock<regex::Regex> = OnceLock::new();
+        CACHE.get_or_init(|| {
+            regex::Regex::new(r#"^([VDIWEF])/([^ (]+)\(\s*(\d+)\s*\):\s*(.+)$"#)
+                .expect("Valid regex")
+        })
     }
 }

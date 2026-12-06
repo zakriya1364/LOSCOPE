@@ -79,14 +79,9 @@ pub fn redact_message(message: &str, rules: &RedactionRules) -> String {
     result
 }
 
-/// Apply redaction to a log entry using the given rules.
-pub fn redact_entry(entry: &mut LogEntry, rules: &RedactionRules) {
+/// Redact all sensitive fields from a log entry before reporting.
+pub fn scrub_entry(entry: &mut LogEntry, rules: &RedactionRules) {
+    // Redact message and tag — the two fields that reach reports
     entry.message = redact_message(&entry.message, rules);
-}
-
-/// Apply redaction to a slice of log entries (in-place) using the given rules.
-pub fn redact_entries(entries: &mut Vec<LogEntry>, rules: &RedactionRules) {
-    for entry in entries {
-        redact_entry(entry, rules);
-    }
+    entry.tag = redact_message(&entry.tag, rules);
 }

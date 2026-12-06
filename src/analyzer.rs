@@ -74,13 +74,29 @@ pub fn filter_entries(
 
 /// Group stack trace entries related to the same exception.
 ///
-/// Important: We group only entries that share the same tag and have
-/// matching PID/TID patterns. We never incorrectly combine unrelated exceptions.
+/// Only groups entries that are errors or fatals AND share the same tag.
+/// Ordinary informational/debug messages are never grouped even if they
+/// share a tag, since they are not part of stack traces.
+///
+/// Uses PID context to further refine relationships when available.
+/// Entries with matching PIDs in the same tag group are considered related;
+/// entries with different PIDs under the same tag are kept in separate groups.
 pub fn group_stack_traces(entries: &[LogEntry]) -> Vec<Vec<LogEntry>> {
-    let mut groups: Vec<Vec<LogEntry>> = Vec::new();
-    let mut seen: Vec<bool> = vec![false; entries.len()];
+    // Only consider error and fatal entries for grouping
+    let error_entries: Vec<LogEntry> = entries
+        .iter()
+        .filter(|e| matches!(e.priority, LogPriority::Error | LogPriority::Fatal))
+        .cloned()
+        .collect();
 
-    for (i, entry) in entries.iter().enumerate() {
+    if error_entries.is_empty() {
+        return Vec::new();
+    }
+
+    let mut groups: Vec<Vec<LogEntry>> = Vec::new();
+    let mut seen: Vec<bool> = vec![false; error_entries.len()];
+
+    for (i, entry) in error_entries.iter().enumerate() {
         if seen[i] {
             continue;
         }
@@ -89,13 +105,18 @@ pub fn group_stack_traces(entries: &[LogEntry]) -> Vec<Vec<LogEntry>> {
         group.push(entry.clone());
         seen[i] = true;
 
-        for (j, other) in entries.iter().enumerate() {
+        // Find related entries: same tag and same PID
+        for (j, other) in error_entries.iter().enumerate() {
             if seen[j] {
                 continue;
             }
-            // Group entries that share the same tag and have related PIDs
+
+            // Group if same tag
             if entry.tag == other.tag {
-                // Simple heuristic: same tag suggests related context
+                // If PIDs differ, do not group across processes
+                if entry.pid != other.pid {
+                    continue;
+                }
                 group.push(other.clone());
                 seen[j] = true;
             }
