@@ -1,5 +1,5 @@
-use crate::models::LogEntry;
 use crate::analyzer::{compute_statistics, generate_diagnostic_summary, group_stack_traces};
+use crate::models::LogEntry;
 use colored::Colorize;
 
 /// Terminal report formatting for log analysis results.
@@ -45,10 +45,7 @@ pub fn print_terminal_report(entries: &[LogEntry]) {
     let total = stats.total_entries;
 
     // Header
-    let header = format!(
-        "{:-^60}",
-        " LOSCOPE — Android Log Intelligence "
-    );
+    let header = format!("{:-^60}", " LOSCOPE — Android Log Intelligence ");
     println!("{}", header.bold());
     println!("{}", "ANALYSIS SUMMARY".bold());
     println!("{}", "=".repeat(60));
@@ -83,7 +80,12 @@ pub fn print_terminal_report(entries: &[LogEntry]) {
         println!("\nStack trace groups:");
         for (i, group) in stacks.iter().enumerate() {
             if group.len() > 1 {
-                println!("  {}: {} entries (same tag: {})", i + 1, group.len(), group[0].tag);
+                println!(
+                    "  {}: {} entries (same tag: {})",
+                    i + 1,
+                    group.len(),
+                    group[0].tag
+                );
             }
         }
     }
@@ -97,7 +99,7 @@ pub fn print_terminal_report(entries: &[LogEntry]) {
 }
 
 /// Export analysis results as JSON.
-/// 
+///
 /// Schema:
 /// ```json
 /// {
