@@ -1,0 +1,20 @@
+# See https://github.com/github/gitignore/blob/main/Rust.gitignore
+# for default ignores.
+
+/target
+/Cargo.lock
+
+# PostgresQL dump files
+*.sql
+
+# Temp files
+*.tmp
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
