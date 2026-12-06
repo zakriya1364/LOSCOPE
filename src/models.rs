@@ -56,7 +56,7 @@ impl LogEntry {
 
         // Try threadtime format: MM-dd HH:mm:ss.SSS PID TID Tag: message
         // Example: 01-06 10:15:23.123 1234  5678 D/ActivityManager: Starting activity
-        if let Some(cap) = threadtime_regex().captures(line) {
+        if let Some(cap) = Self::threadtime_regex().captures(line) {
             let timestamp = cap.get(1)?.as_str().to_string();
             let pid: u32 = cap.get(2)?.as_str().parse().ok()?;
             let tid_str = cap.get(3)?.as_str().trim();
@@ -74,18 +74,18 @@ impl LogEntry {
                 timestamp,
                 pid,
                 tid,
-                priority: parse_priority_from_char(tag.chars().next().unwrap_or('V')),
+                priority: Self::parse_priority_from_char(tag.chars().next().unwrap_or('V')),
                 tag,
                 message,
             })
-        } else if let Some(cap) = brief_regex().captures(line) {
+        } else if let Some(cap) = Self::brief_regex().captures(line) {
             // Brief format: PID/TID/ priority/ tag: message
             let pid_str = cap.get(1)?.as_str();
             let pid: u32 = pid_str.parse().ok()?;
             let tag = cap.get(2)?.as_str().to_string();
             let message = cap.get(3)?.as_str().trim().to_string();
             let priority_char = cap.get(4)?.as_str();
-            let priority = parse_priority_from_char(priority_char.chars().next().unwrap_or('V'));
+            let priority = Self::parse_priority_from_char(priority_char.chars().next().unwrap_or('V'));
             Some(LogEntry {
                 timestamp: String::new(),
                 pid,
@@ -94,7 +94,7 @@ impl LogEntry {
                 tag,
                 message,
             })
-        } else if let Some(cap) = time_regex().captures(line) {
+        } else if let Some(cap) = Self::time_regex().captures(line) {
             // Time format: MM-dd HH:mm:ss.SSS tag PID message
             let timestamp = cap.get(1)?.as_str().to_string();
             let tag = cap.get(2)?.as_str().to_string();
@@ -105,7 +105,7 @@ impl LogEntry {
                 timestamp,
                 pid,
                 tid: None,
-                priority: parse_priority_from_char(tag.chars().next().unwrap_or('V').to_string().as_str()),
+                priority: Self::parse_priority_from_char(tag.chars().next().unwrap_or('V')),
                 tag,
                 message,
             })

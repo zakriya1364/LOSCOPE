@@ -1,5 +1,5 @@
 use crate::models::LogEntry;
-use crate::analyzer::{group_stack_traces, compute_statistics, filter_entries, generate_diagnostic_summary};
+use crate::analyzer::{group_stack_traces, generate_diagnostic_summary};
 use anyhow::Result;
 
 /// Detect and group potential exceptions from log entries.

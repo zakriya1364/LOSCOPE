@@ -1,8 +1,6 @@
 use crate::models::LogEntry;
-use crate::analyzer::{Statistics, filter_entries, generate_diagnostic_summary};
+use crate::analyzer::{compute_statistics, generate_diagnostic_summary, group_stack_traces};
 use colored::Colorize;
-use serde::Serialize;
-use std::io::Write;
 
 /// Terminal report formatting for log analysis results.
 /// Keeps formatting separate from analysis logic.
@@ -67,7 +65,7 @@ pub fn print_terminal_report(entries: &[LogEntry]) {
         for (priority, count) in &stats.entries_by_priority {
             let color = priority_color(priority);
             let labeled = format!("{}: {}", priority, count);
-            println!("  {color}{labeled}{reset}", color = color.on_truecolor(0, 0, 0), reset = colored::Color::on_default());
+            println!("  {}", labeled.color(color));
         }
     }
 

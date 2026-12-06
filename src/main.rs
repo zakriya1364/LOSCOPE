@@ -1,19 +1,21 @@
-use crate::analyzer::{
-    compute_statistics, filter_entries, generate_diagnostic_summary, group_stack_traces,
-};
+mod analyzer;
+mod cli;
+mod detector;
+mod models;
+mod parser;
+mod privacy;
+mod report;
+
+use crate::analyzer::{compute_statistics, generate_diagnostic_summary, group_stack_traces};
 use crate::cli::Cli;
-use crate::models::LogEntry;
 use crate::parser::{parse_file, parse_str};
-use crate::privacy::{redact, DEFAULT_REDACTION};
-use crate::report::{export_json, print_json_report, print_terminal_report};
-use anyhow::Context;
+use crate::report::print_terminal_report;
+use anyhow::Result;
 use clap::Parser;
 use std::path::Path;
 
-fn main() -> anyhow::Result<()> {
+fn main() -> Result<()> {
     let cli = Cli::parse();
-
-    // Handle help/version via clap automatically
 
     // Determine input source
     let content = cli.get_log_content()?;
@@ -26,10 +28,6 @@ fn main() -> anyhow::Result<()> {
         parse_file(path).unwrap_or_default()
     };
 
-    // Apply privacy redaction if requested (--redact flag would go here)
-    // For now, redaction is applied as part of processing
-    // redact(&mut entries); // Uncomment when --redact flag is implemented
-
     // Apply filters
     let filtered = cli.filter_entries(&entries);
 
@@ -39,17 +37,10 @@ fn main() -> anyhow::Result<()> {
     // Print terminal report
     print_terminal_report(&filtered);
 
-    // Handle JSON export
-    if cli
-        .command
-        .some(|c| matches!(c, crate::cli::Commands::Analyze))
-    {
+    // Handle command-specific behavior
+    if matches!(cli.command, Some(crate::cli::Commands::Analyze)) {
         // JSON report is included in terminal output via the report module
     }
-
-    // Handle --format json
-    // (clap doesn't directly support --format as a global flag easily,
-    // so we check for it in the analysis path)
 
     // Stack trace grouping
     let stacks = group_stack_traces(&filtered);

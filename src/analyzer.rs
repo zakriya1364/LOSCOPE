@@ -1,5 +1,4 @@
-use crate::models::LogEntry;
-use crate::cli::FilterEntry;
+use crate::models::{LogEntry, LogPriority};
 use std::collections::HashMap;
 
 /// Classify priority from a log entry's priority field.
@@ -55,12 +54,12 @@ pub fn filter_entries(entries: &[LogEntry], level: Option<&str>, pid: Option<u32
         filtered.retain(|e| e.priority.to_string().to_lowercase() == level.to_lowercase());
     }
 
-    if let Some(p) {
-        filtered.retain(|e| e.pid == p);
+    if let Some(pid_val) = pid {
+        filtered.retain(|e| e.pid == pid_val);
     }
 
-    if let Some(t) {
-        filtered.retain(|e| e.tag.to_lowercase().contains(&t.to_lowercase()));
+    if let Some(tag_val) = tag {
+        filtered.retain(|e| e.tag.to_lowercase().contains(&tag_val.to_lowercase()));
     }
 
     filtered

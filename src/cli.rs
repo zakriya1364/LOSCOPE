@@ -14,14 +14,15 @@ use std::fs;
 #[command(name = "loscope")]
 #[command(about = "Android Log Intelligence", long_about = Some("A lightweight, Rust-powered Android log analyzer for Linux. Parse logcat output, detect errors, analyze stack traces and generate structured debugging reports."))]
 #[command(version = "0.1.0")]
-struct Cli {
+pub struct Cli {
     /// Input logcat file. Use "-" to read from stdin.
     #[arg()]
-    input: Option<String>,
+    pub input: Option<String>,
+    /// Input logcat file. Use "-" to read from stdin.
 
     /// Subcommand to execute
     #[command(subcommand)]
-    command: Option<Commands>,
+    pub command: Option<Commands>,
 
     /// Filter by priority level (V, D, I, W, E, F)
     #[arg(short = 'l', long = "level")]
@@ -37,7 +38,7 @@ struct Cli {
 }
 
 #[derive(Subcommand)]
-enum Commands {
+pub enum Commands {
     /// Analyze logcat output
     Analyze,
     /// Show statistics
@@ -46,7 +47,7 @@ enum Commands {
 
 impl Cli {
     /// Read log content from file or stdin.
-    fn get_log_content(&self) -> Result<String> {
+    pub fn get_log_content(&self) -> Result<String> {
         match &self.input {
             Some(path) if path == "-" => {
                 let mut buffer = String::new();
@@ -61,7 +62,7 @@ impl Cli {
                     anyhow::bail!("Input file not found: {}", path.display());
                 }
                 fs::read_to_string(path)
-                    .with_context(|| format!("Failed to read file: {}", path.display()))?
+                    .with_context(|| format!("Failed to read file: {}", path.display()))
             }
             None => anyhow::bail!("No input specified. Use --help for usage information."),
         }
@@ -116,7 +117,7 @@ impl Cli {
     }
 
     /// Apply all filters in sequence.
-    fn filter_entries(&self, entries: &[LogEntry]) -> Vec<LogEntry> {
+    pub fn filter_entries(&self, entries: &[LogEntry]) -> Vec<LogEntry> {
         let mut filtered = entries.to_vec();
         filtered = self.filter_by_priority(&filtered);
         filtered = self.filter_by_pid(&filtered);
