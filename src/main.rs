@@ -1,60 +1,126 @@
+mod analyzer;
+mod cli;
+mod detector;
+mod models;
+mod parser;
+mod privacy;
+mod report;
+
+use crate::cli::Cli;
+use crate::detector::detect_exceptions;
+use crate::models::LogEntry;
+use crate::parser::{parse_file, parse_str};
+use crate::privacy::scrub_entry;
+use crate::privacy::RedactionRules;
+use crate::report::{print_json_report, print_terminal_report};
+use anyhow::Result;
 use clap::Parser;
 use std::path::Path;
-use anyhow::Context;
-use crate::cli::Cli;
-use crate::parser::parse_file;
-use crate::analyzer::{compute_statistics, filter_entries, group_stack_traces, generate_diagnostic_summary};
-use crate::report::{print_terminal_report, print_json_report, export_json};
-use crate::privacy::{redact, DEFAULT_REDACTION};
-use crate::models::LogEntry;
 
-fn main() -> anyhow::Result<()> {
+fn print_stats(entries: &[LogEntry]) {
+    let stats = crate::analyzer::compute_statistics(entries);
+    println!("Total entries: {}", stats.total_entries);
+    println!("Errors: {}", stats.error_count);
+    println!("Warnings: {}", stats.warning_count);
+    println!("Fatal events: {}", stats.fatal_count);
+    if !stats.entries_by_priority.is_empty() {
+        println!("\nEntries by priority:");
+        for (priority, count) in &stats.entries_by_priority {
+            println!("  {}: {}", priority, count);
+        }
+    }
+    if !stats.entries_by_tag.is_empty() {
+        println!("\nTop tags:");
+        let mut tags: Vec<(&String, &u64)> = stats.entries_by_tag.iter().collect();
+        tags.sort_by(|a, b| b.1.cmp(a.1));
+        for (tag, count) in tags.iter().take(10) {
+            println!("  {}: {}", tag, count);
+        }
+    }
+}
+
+fn run_analysis(entries: &[LogEntry]) {
+    // Exception detection and stack-trace grouping
+    if let Ok((stacks, summary)) = detect_exceptions(entries) {
+        if !stacks.is_empty() {
+            eprintln!("\nStack trace groups identified: {}", stacks.len());
+        }
+        if let Some(s) = summary {
+            eprintln!("\nDiagnostic: {}", s);
+        }
+    }
+}
+
+fn main() -> Result<()> {
     let cli = Cli::parse();
-
-    // Handle help/version via clap automatically
 
     // Determine input source
     let content = cli.get_log_content()?;
 
     // Parse logs
-    let mut entries = if cli.input.as_deref() == Some("-") || cli.input.is_none() {
-        parse_str(&content)
-    } else {
-        let path = Path::new(cli.input.as_ref().unwrap());
-        parse_file(path).unwrap_or_default()
+    let entries = match &cli.input {
+        Some(path) if path == "-" => parse_str(&content),
+        Some(path) => parse_file(Path::new(path)).unwrap_or_default(),
+        None => parse_str(&content),
     };
-
-    // Apply privacy redaction if requested (--redact flag would go here)
-    // For now, redaction is applied as part of processing
-    // redact(&mut entries); // Uncomment when --redact flag is implemented
 
     // Apply filters
     let filtered = cli.filter_entries(&entries);
 
-    // Compute statistics
-    let stats = compute_statistics(&filtered);
+    // Handle subcommand dispatch
+    match &cli.command {
+        Some(crate::cli::Commands::Stats) => {
+            print_stats(&filtered);
+        }
+        Some(crate::cli::Commands::Redact) => {
+            let mut redacted = filtered.clone();
+            let rules = RedactionRules::new();
+            for entry in redacted.iter_mut() {
+                scrub_entry(entry, &rules);
+            }
+            print_terminal_report(&redacted);
+            // Also emit diagnostics after redaction
+            if let Ok((stacks, summary)) = detect_exceptions(&redacted) {
+                if !stacks.is_empty() {
+                    eprintln!("\nStack trace groups identified: {}", stacks.len());
+                }
+                if let Some(s) = summary {
+                    eprintln!("\nDiagnostic: {}", s);
+                }
+            }
+        }
+        Some(crate::cli::Commands::Json) => {
+            // Apply redaction before JSON output when --redact flag is set
+            let mut redacted = filtered.clone();
+            if cli.redact {
+                let rules = RedactionRules::new();
+                for entry in redacted.iter_mut() {
+                    scrub_entry(entry, &rules);
+                }
+            }
+            print_json_report(&redacted)?;
+        }
+        _ => {
+            // Default: Analyze mode (full report)
+            // Optional privacy redaction
+            let mut filtered = filtered;
+            if cli.redact {
+                let rules = RedactionRules::new();
+                for entry in filtered.iter_mut() {
+                    scrub_entry(entry, &rules);
+                }
+            }
 
-    // Print terminal report
-    print_terminal_report(&filtered);
+            // Print report (JSON or terminal)
+            if cli.json {
+                print_json_report(&filtered)?;
+            } else {
+                print_terminal_report(&filtered);
+            }
 
-    // Handle JSON export
-    if cli.command.some(|c| matches!(c, crate::cli::Commands::Analyze)) {
-        // JSON report is included in terminal output via the report module
-    }
-
-    // Handle --format json
-    // (clap doesn't directly support --format as a global flag easily,
-    // so we check for it in the analysis path)
-
-    // Stack trace grouping
-    let stacks = group_stack_traces(&filtered);
-    if !stacks.is_empty() {
-        eprintln!("\nStack trace groups identified: {}", stacks.len());
-    }
-
-    // Diagnostic summary
-    if let Some(summary) = generate_diagnostic_summary(&filtered) {
-        eprintln!("\nDiagnostic: {}", summary);
+            // Exception detection and stack-trace grouping
+            run_analysis(&filtered);
+        }
     }
 
     Ok(())
