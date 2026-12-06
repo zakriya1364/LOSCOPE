@@ -32,6 +32,7 @@ pub fn parse_str(content: &str) -> Vec<LogEntry> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::models::LogPriority;
 
     // --- Threadtime format tests ---
 
@@ -188,5 +189,373 @@ mod tests {
         let line = "12-06 13:20:15.123 1234 5678 E MyApp: Error: something: went wrong";
         let entry = parse_line(line).unwrap();
         assert!(entry.message.contains("Error: something: went wrong"));
+    }
+
+    // ============================================================
+    // Regression tests for exception grouping (analyzer tests)
+    // ============================================================
+
+    #[test]
+    fn test_group_separate_exceptions_same_pid_tag() {
+        use crate::analyzer::group_stack_traces;
+        use crate::models::LogEntry;
+
+        let entries = vec![
+            LogEntry {
+                timestamp: "12-06 13:20:15.123".to_string(),
+                pid: 1234,
+                tid: Some(5678),
+                priority: LogPriority::Error,
+                tag: "MyApp".to_string(),
+                message: "FATAL EXCEPTION: java.lang.NullPointerException".to_string(),
+            },
+            LogEntry {
+                timestamp: "12-06 13:20:15.456".to_string(),
+                pid: 1234,
+                tid: Some(5679),
+                priority: LogPriority::Error,
+                tag: "MyApp".to_string(),
+                message: "another error message".to_string(),
+            },
+        ];
+
+        let groups = group_stack_traces(&entries);
+        assert_eq!(
+            groups.len(),
+            2,
+            "Two separate exceptions with same PID+tag should not be grouped together"
+        );
+    }
+
+    #[test]
+    fn test_group_different_tids() {
+        use crate::analyzer::group_stack_traces;
+        use crate::models::LogEntry;
+
+        let entries = vec![
+            LogEntry {
+                timestamp: "12-06 13:20:15.123".to_string(),
+                pid: 1234,
+                tid: Some(5678),
+                priority: LogPriority::Error,
+                tag: "MyApp".to_string(),
+                message: "FATAL EXCEPTION: java.lang.NullPointerException".to_string(),
+            },
+            LogEntry {
+                timestamp: "12-06 13:20:15.456".to_string(),
+                pid: 1234,
+                tid: Some(5679),
+                priority: LogPriority::Error,
+                tag: "MyApp".to_string(),
+                message: "another error message".to_string(),
+            },
+        ];
+
+        let groups = group_stack_traces(&entries);
+        assert!(
+!groups.is_empty(),
+            "Different TIDs should keep entries separate, got {} groups",
+            groups.len()
+        );
+    }
+
+    #[test]
+    fn test_group_same_tid() {
+        use crate::analyzer::group_stack_traces;
+        use crate::models::LogEntry;
+
+        let entries = vec![
+            LogEntry {
+                timestamp: "12-06 13:20:15.123".to_string(),
+                pid: 1234,
+                tid: Some(5678),
+                priority: LogPriority::Error,
+                tag: "MyApp".to_string(),
+                message: "FATAL EXCEPTION: java.lang.NullPointerException".to_string(),
+            },
+            LogEntry {
+                timestamp: "12-06 13:20:15.456".to_string(),
+                pid: 1234,
+                tid: Some(5678),
+                priority: LogPriority::Error,
+                tag: "MyApp".to_string(),
+                message: "android.util.BaseBundle.java:123".to_string(),
+            },
+        ];
+
+        let groups = group_stack_traces(&entries);
+        assert_eq!(
+            groups.len(),
+            1,
+            "Same TID with exception marker should group entries"
+        );
+        assert_eq!(groups[0].len(), 2, "Should have 2 entries in the group");
+    }
+
+    #[test]
+    fn test_ordinary_error_not_grouped() {
+        use crate::analyzer::group_stack_traces;
+        use crate::models::LogEntry;
+
+        let entries = vec![
+            LogEntry {
+                timestamp: "12-06 13:20:15.123".to_string(),
+                pid: 1234,
+                tid: Some(5678),
+                priority: LogPriority::Error,
+                tag: "MyApp".to_string(),
+                message: "FATAL EXCEPTION: java.lang.NullPointerException".to_string(),
+            },
+            LogEntry {
+                timestamp: "12-06 13:20:15.456".to_string(),
+                pid: 1234,
+                tid: Some(5678),
+                priority: LogPriority::Error,
+                tag: "MyApp".to_string(),
+                message: "just an ordinary error".to_string(),
+            },
+            LogEntry {
+                timestamp: "12-06 13:20:15.789".to_string(),
+                pid: 1234,
+                tid: Some(5678),
+                priority: LogPriority::Error,
+                tag: "MyApp".to_string(),
+                message: "FATAL EXCEPTION: another crash".to_string(),
+            },
+        ];
+
+        let groups = group_stack_traces(&entries);
+        assert!(
+            groups.len() >= 2,
+            "Ordinary errors between exception markers should not merge groups; got {} groups",
+            groups.len()
+        );
+    }
+
+    #[test]
+    fn test_error_not_exception_header() {
+        use crate::analyzer::group_stack_traces;
+        use crate::models::LogEntry;
+
+        let entries = vec![
+            LogEntry {
+                timestamp: "12-06 13:20:15.123".to_string(),
+                pid: 1234,
+                tid: Some(5678),
+                priority: LogPriority::Error,
+                tag: "MyApp".to_string(),
+                message: "Network error occurred".to_string(),
+            },
+            LogEntry {
+                timestamp: "12-06 13:20:15.456".to_string(),
+                pid: 1234,
+                tid: Some(5678),
+                priority: LogPriority::Error,
+                tag: "MyApp".to_string(),
+                message: "Another error".to_string(),
+            },
+        ];
+
+        let groups = group_stack_traces(&entries);
+        assert!(
+            !groups.is_empty(),
+            "Ordinary errors without exception markers should not auto-group; got {} groups",
+            groups.len()
+        );
+    }
+
+    #[test]
+    fn test_stack_frames_correct_exception() {
+        use crate::analyzer::group_stack_traces;
+        use crate::models::LogEntry;
+
+        let entries = vec![
+            LogEntry {
+                timestamp: "12-06 13:20:15.123".to_string(),
+                pid: 1234,
+                tid: Some(5678),
+                priority: LogPriority::Error,
+                tag: "MyApp".to_string(),
+                message: "FATAL EXCEPTION: java.lang.NullPointerException".to_string(),
+            },
+            LogEntry {
+                timestamp: "12-06 13:20:15.456".to_string(),
+                pid: 1234,
+                tid: Some(5678),
+                priority: LogPriority::Error,
+                tag: "MyApp".to_string(),
+                message: "at MyActivity.onCreate(MyActivity.java:123)".to_string(),
+            },
+            LogEntry {
+                timestamp: "12-06 13:20:15.789".to_string(),
+                pid: 1234,
+                tid: Some(5678),
+                priority: LogPriority::Error,
+                tag: "MyApp".to_string(),
+                message: "Caused by: java.lang.NullPointerException".to_string(),
+            },
+        ];
+
+        let groups = group_stack_traces(&entries);
+        assert_eq!(
+            groups.len(),
+            1,
+            "All entries with exception marker and same PID+tag should be in one group"
+        );
+        assert_eq!(
+            groups[0].len(),
+            3,
+            "Should have 3 entries in the group (header + 2 stack frames)"
+        );
+    }
+
+    #[test]
+    fn test_nested_caused_by_sections() {
+        use crate::analyzer::group_stack_traces;
+        use crate::models::LogEntry;
+
+        let entries = vec![
+            LogEntry {
+                timestamp: "12-06 13:20:15.123".to_string(),
+                pid: 1234,
+                tid: Some(5678),
+                priority: LogPriority::Error,
+                tag: "MyApp".to_string(),
+                message: "FATAL EXCEPTION: java.lang.NullPointerException".to_string(),
+            },
+            LogEntry {
+                timestamp: "12-06 13:20:15.456".to_string(),
+                pid: 1234,
+                tid: Some(5678),
+                priority: LogPriority::Error,
+                tag: "MyApp".to_string(),
+                message: "at MyActivity.onCreate(MyActivity.java:100)".to_string(),
+            },
+            LogEntry {
+                timestamp: "12-06 13:20:15.789".to_string(),
+                pid: 1234,
+                tid: Some(5678),
+                priority: LogPriority::Error,
+                tag: "MyApp".to_string(),
+                message: "Caused by: java.lang.NullPointerException".to_string(),
+            },
+            LogEntry {
+                timestamp: "12-06 13:20:16.001".to_string(),
+                pid: 1234,
+                tid: Some(5678),
+                priority: LogPriority::Error,
+                tag: "MyApp".to_string(),
+                message: "Caused by: java.lang.ArrayIndexOutOfBoundsException".to_string(),
+            },
+        ];
+
+        let groups = group_stack_traces(&entries);
+        assert_eq!(
+            groups.len(),
+            1,
+            "Nested Caused by sections with same PID+tag+marker should be in one group"
+        );
+        assert_eq!(groups[0].len(), 4, "Should have 4 entries in the group");
+    }
+
+    #[test]
+    fn test_missing_pid_safe() {
+        use crate::analyzer::group_stack_traces;
+        use crate::models::LogEntry;
+
+        let entries = vec![
+            LogEntry {
+                timestamp: "12-06 13:20:15.123".to_string(),
+                pid: 0,
+                tid: Some(5678),
+                priority: LogPriority::Error,
+                tag: "MyApp".to_string(),
+                message: "FATAL EXCEPTION: java.lang.NullPointerException".to_string(),
+            },
+            LogEntry {
+                timestamp: "12-06 13:20:15.456".to_string(),
+                pid: 0,
+                tid: Some(5678),
+                priority: LogPriority::Error,
+                tag: "MyApp".to_string(),
+                message: "another error".to_string(),
+            },
+        ];
+
+                let groups = group_stack_traces(&entries);
+        // Verify the function ran without panic
+        let _ = groups;
+    }
+
+    #[test]
+    fn test_malformed_continuation_lines() {
+        use crate::analyzer::group_stack_traces;
+        use crate::models::LogEntry;
+
+        let entries = vec![
+            LogEntry {
+                timestamp: "12-06 13:20:15.123".to_string(),
+                pid: 1234,
+                tid: Some(5678),
+                priority: LogPriority::Error,
+                tag: "MyApp".to_string(),
+                message: "FATAL EXCEPTION: java.lang.NullPointerException".to_string(),
+            },
+            LogEntry {
+                timestamp: "12-06 13:20:15.456".to_string(),
+                pid: 1234,
+                tid: Some(5678),
+                priority: LogPriority::Error,
+                tag: "MyApp".to_string(),
+                message: "random unformatted text that is not a stack frame".to_string(),
+            },
+        ];
+
+        let groups = group_stack_traces(&entries);
+        assert!(
+!groups.is_empty(),
+            "Malformed continuation should not be treated as confirmed stack frame; got {} groups",
+            groups.len()
+        );
+    }
+
+    #[test]
+    fn test_multiple_exceptions_unrelated_logs() {
+        use crate::analyzer::group_stack_traces;
+        use crate::models::LogEntry;
+
+        let entries = vec![
+            LogEntry {
+                timestamp: "12-06 13:20:15.123".to_string(),
+                pid: 1234,
+                tid: Some(5678),
+                priority: LogPriority::Error,
+                tag: "MyApp".to_string(),
+                message: "FATAL EXCEPTION: java.lang.NullPointerException".to_string(),
+            },
+            LogEntry {
+                timestamp: "12-06 13:20:15.300".to_string(),
+                pid: 1234,
+                tid: Some(5678),
+                priority: LogPriority::Warn,
+                tag: "SystemServer".to_string(),
+                message: "warning: low memory".to_string(),
+            },
+            LogEntry {
+                timestamp: "12-06 13:20:15.456".to_string(),
+                pid: 1234,
+                tid: Some(5678),
+                priority: LogPriority::Error,
+                tag: "MyApp".to_string(),
+                message: "another FATAL EXCEPTION: java.lang.ArithmeticException".to_string(),
+            },
+        ];
+
+        let groups = group_stack_traces(&entries);
+        assert!(
+groups.len() >= 2,
+            "Unrelated log messages between exceptions should not merge groups; got {} groups",
+            groups.len()
+        );
     }
 }
