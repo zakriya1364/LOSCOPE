@@ -19,26 +19,19 @@ pub fn parse_file(path: &Path) -> Result<Vec<LogEntry>> {
     let content = fs::read_to_string(path)
         .with_context(|| format!("Failed to read log file: {}", path.display()))?;
 
-    let entries: Vec<LogEntry> = content
-        .lines()
-        .filter_map(|line| parse_line(line))
-        .collect();
+    let entries: Vec<LogEntry> = content.lines().filter_map(parse_line).collect();
 
     Ok(entries)
 }
 
 /// Parse logcat from a string (e.g., stdin).
 pub fn parse_str(content: &str) -> Vec<LogEntry> {
-    content
-        .lines()
-        .filter_map(|line| parse_line(line))
-        .collect()
+    content.lines().filter_map(parse_line).collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::Path;
 
     #[test]
     fn test_parse_threadtime_format() {
@@ -87,8 +80,8 @@ mod tests {
     #[test]
     fn test_parse_malformed_line() {
         let entry = parse_line("this is not a valid log line");
-        // Should not crash, may produce a best-effort entry
-        assert!(entry.is_some());
+        // Should not crash; unparseable lines are skipped
+        assert!(entry.is_none());
     }
 
     #[test]

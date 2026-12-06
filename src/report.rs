@@ -4,7 +4,7 @@ use colored::Colorize;
 
 /// Terminal report formatting for log analysis results.
 /// Keeps formatting separate from analysis logic.
-
+///
 /// Color for each priority level.
 fn priority_color(priority: &str) -> colored::Color {
     match priority.to_lowercase().as_str() {
@@ -16,27 +16,6 @@ fn priority_color(priority: &str) -> colored::Color {
         "fatal" => colored::Color::Red,
         _ => colored::Color::White,
     }
-}
-
-/// Format a single log entry for terminal display.
-fn format_entry(entry: &LogEntry, show_pid: bool, show_tag: bool) -> String {
-    let pid_part = if show_pid {
-        format!(" [{}", entry.pid)
-    } else {
-        String::new()
-    };
-    let tag_part = if show_tag {
-        format!(" {}", entry.tag)
-    } else {
-        String::new()
-    };
-    // Truncate long messages for display
-    let msg = if entry.message.len() > 80 {
-        format!("{}...", &entry.message[..77])
-    } else {
-        entry.message.clone()
-    };
-    format!("{}{}{}: {}", entry.priority, pid_part, tag_part, msg)
 }
 
 /// Print an attractive terminal report using actual parsed data.

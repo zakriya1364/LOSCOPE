@@ -6,10 +6,11 @@ mod parser;
 mod privacy;
 mod report;
 
-use crate::analyzer::{compute_statistics, generate_diagnostic_summary, group_stack_traces};
 use crate::cli::Cli;
+use crate::detector::detect_exceptions;
 use crate::parser::{parse_file, parse_str};
-use crate::report::print_terminal_report;
+use crate::privacy::{redact_entries, RedactionRules};
+use crate::report::{print_json_report, print_terminal_report};
 use anyhow::Result;
 use clap::Parser;
 use std::path::Path;
@@ -21,36 +22,37 @@ fn main() -> Result<()> {
     let content = cli.get_log_content()?;
 
     // Parse logs
-    let mut entries = if cli.input.as_deref() == Some("-") || cli.input.is_none() {
-        parse_str(&content)
-    } else {
-        let path = Path::new(cli.input.as_ref().unwrap());
-        parse_file(path).unwrap_or_default()
+    let entries = match &cli.input {
+        Some(path) if path == "-" => parse_str(&content),
+        Some(path) => parse_file(Path::new(path)).unwrap_or_default(),
+        None => parse_str(&content),
     };
 
     // Apply filters
     let filtered = cli.filter_entries(&entries);
 
-    // Compute statistics
-    let stats = compute_statistics(&filtered);
-
-    // Print terminal report
-    print_terminal_report(&filtered);
-
-    // Handle command-specific behavior
-    if matches!(cli.command, Some(crate::cli::Commands::Analyze)) {
-        // JSON report is included in terminal output via the report module
+    // Optional privacy redaction
+    let mut filtered = filtered;
+    if cli.redact {
+        let rules = RedactionRules::new();
+        redact_entries(&mut filtered, &rules);
     }
 
-    // Stack trace grouping
-    let stacks = group_stack_traces(&filtered);
-    if !stacks.is_empty() {
-        eprintln!("\nStack trace groups identified: {}", stacks.len());
+    // Print report (JSON or terminal)
+    if cli.json {
+        print_json_report(&filtered)?;
+    } else {
+        print_terminal_report(&filtered);
     }
 
-    // Diagnostic summary
-    if let Some(summary) = generate_diagnostic_summary(&filtered) {
-        eprintln!("\nDiagnostic: {}", summary);
+    // Exception detection and stack-trace grouping
+    if let Ok((stacks, summary)) = detect_exceptions(&filtered) {
+        if !stacks.is_empty() {
+            eprintln!("\nStack trace groups identified: {}", stacks.len());
+        }
+        if let Some(s) = summary {
+            eprintln!("\nDiagnostic: {}", s);
+        }
     }
 
     Ok(())
